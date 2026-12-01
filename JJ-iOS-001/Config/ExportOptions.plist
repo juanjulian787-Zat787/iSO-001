@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Método de exportación del IPA. Opciones: app-store | ad-hoc | development | enterprise.
+	     development/ad-hoc permiten instalar sin App Store Connect. Ajustar según la distribución. -->
+	<key>method</key>
+	<string>development</string>
+	<key>signingStyle</key>
+	<string>automatic</string>
+	<!-- Reemplazar por el Team ID de la cuenta de Apple Developer antes de exportar. -->
+	<key>teamID</key>
+	<string>TEAM_ID_PENDIENTE</string>
+	<key>stripSwiftSymbols</key>
+	<true/>
+	<key>uploadSymbols</key>
+	<true/>
+</dict>
+</plist>

@@ -1,0 +1,38 @@
+
+{
+  "folders": [
+    {
+      "name": "JJ-iOS-001",
+      "path": "."
+    },
+    {
+      "name": "Documentacion",
+      "path": "Documentation"
+    },
+    {
+      "name": "Scripts",
+      "path": "Scripts"
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/.git": true,
+      "**/.DS_Store": true,
+      "**/DerivedData": true,
+      "**/*.xcuserstate": true,
+      "**/build": true
+    },
+    "search.exclude": {
+      "**/DerivedData": true,
+      "**/build": true,
+      "**/*.xcassets": false
+    },
+    "editor.formatOnSave": true,
+    "editor.tabSize": 4,
+    "editor.insertSpaces": true,
+    "files.trimTrailingWhitespace": true,
+    "files.insertFinalNewline": true,
+    "files.encoding": "utf8",
+    "workbench.colorTheme": "Default Dark Modern"
+  }
+}

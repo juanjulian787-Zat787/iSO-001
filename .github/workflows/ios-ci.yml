@@ -1,0 +1,130 @@
+name: iOS CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      generar_ipa:
+        description: "Generar IPA firmado (requiere secretos de firma configurados)"
+        type: boolean
+        default: false
+
+env:
+  PROJECT: JJ-iOS-001/JJ-iOS-001.xcodeproj
+  SCHEME: JJ-iOS-001
+  XCODE_APP: /Applications/Xcode_15.4.app/Contents/Developer
+
+jobs:
+  build-and-test:
+    name: Build y Tests (simulador)
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Seleccionar Xcode
+        run: sudo xcode-select -s "$XCODE_APP"
+
+      - name: Compilar (Debug, simulador)
+        run: |
+          xcodebuild -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -destination 'platform=iOS Simulator,name=iPhone 15' \
+            -configuration Debug \
+            build
+
+      - name: Ejecutar tests (unitarios + UI)
+        run: |
+          xcodebuild -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -destination 'platform=iOS Simulator,name=iPhone 15' \
+            test
+
+  archive-ipa:
+    name: Archive y exportación de IPA
+    runs-on: macos-14
+    needs: build-and-test
+    if: github.event_name == 'workflow_dispatch' && inputs.generar_ipa
+    env:
+      TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+      CERT_BASE64: ${{ secrets.IOS_CERT_P12_BASE64 }}
+      P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+      PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+      PROFILE_NAME: ${{ secrets.IOS_PROVISIONING_PROFILE_NAME }}
+      KEYCHAIN_PASSWORD: ci-keychain-password
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Seleccionar Xcode
+        run: sudo xcode-select -s "$XCODE_APP"
+
+      - name: Verificar secretos de firma
+        run: |
+          for v in TEAM_ID CERT_BASE64 P12_PASSWORD PROFILE_BASE64 PROFILE_NAME; do
+            if [ -z "${!v}" ]; then
+              echo "Falta el secreto requerido para: $v"; exit 1
+            fi
+          done
+
+      - name: Crear keychain e importar certificado
+        run: |
+          echo "$CERT_BASE64" | base64 --decode > certificate.p12
+          echo "$PROFILE_BASE64" | base64 --decode > profile.mobileprovision
+          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security set-keychain-settings -lut 21600 build.keychain
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security import certificate.p12 -k build.keychain \
+            -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: \
+            -k "$KEYCHAIN_PASSWORD" build.keychain
+          security list-keychains -d user \
+            -s build.keychain $(security list-keychains -d user | tr -d '"')
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp profile.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/
+
+      - name: Archive (Release, firma manual)
+        run: |
+          xcodebuild -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -archivePath "$RUNNER_TEMP/JJ-iOS-001.xcarchive" \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_IDENTITY="iPhone Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            archive
+
+      - name: Generar ExportOptions.plist
+        run: |
+          /usr/libexec/PlistBuddy -c "Clear dict" "$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c "Add method string ad-hoc" "$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c "Add signingStyle string manual" "$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c "Add teamID string $TEAM_ID" "$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c "Add provisioningProfiles dict" "$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c "Add provisioningProfiles:com.jj.ios001 string $PROFILE_NAME" "$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c "Add stripSwiftSymbols bool true" "$RUNNER_TEMP/ExportOptions.plist"
+
+      - name: Exportar IPA
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/JJ-iOS-001.xcarchive" \
+            -exportPath "$RUNNER_TEMP/ipa" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+
+      - name: Publicar IPA como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: JJ-iOS-001.ipa
+          path: ${{ runner.temp }}/ipa/*.ipa
+          retention-days: 14
+
+      - name: Limpiar keychain
+        if: always()
+        run: |
+          security delete-keychain build.keychain || true
+          rm -f certificate.p12 profile.mobileprovision

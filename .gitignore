@@ -1,0 +1,24 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# CocoaPods (por si se introduce en el futuro)
+Pods/
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+
+# Distribución local
+*.ipa
+*.app.dSYM.zip
+*.xcarchive
